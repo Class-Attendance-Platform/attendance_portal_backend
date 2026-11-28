@@ -20,7 +20,7 @@ from apps.attendance.serializers import (
     CheckInSerializer, ExtendSessionSerializer, LiveMarkSerializer, StartSessionSerializer,
 )
 from apps.attendance.services import (
-    ADDED, ALREADY_CHECKED_IN, CLOSED, DEVICE_USED, MAX_SESSION_SECONDS,
+    ALREADY_CHECKED_IN, CLOSED, DEVICE_USED, MAX_SESSION_SECONDS,
     can_join_live, cancel_session, enrolled_memberships, finalize_expired_sessions,
     finalize_session, live_sessions, record_check_in, session_ends_at, session_is_live,
     session_payload, session_time_left,

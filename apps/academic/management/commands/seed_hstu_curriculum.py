@@ -4,7 +4,7 @@ from django.db import connection, transaction
 from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
-from apps.academic.models import Classroom, Course, CourseInfo, Semester, StudentClassroom
+from apps.academic.models import Course, CourseInfo, Semester, StudentClassroom
 from apps.academic.services import main_classroom
 from apps.users.constants import DEPARTMENT, FACULTY
 from apps.users.models import AdminProfile, StudentProfile, TeacherProfile, User
