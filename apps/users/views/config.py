@@ -3,7 +3,17 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 
-from apps.users.constants import APP_NAME, DEPARTMENT_NAME, DOWNLOAD_URL, FACULTY_NAME, LEVELS, TERMS
+from apps.users.constants import (
+    APP_NAME,
+    DEPARTMENT_NAME,
+    DEPARTMENTS,
+    DOWNLOAD_URL,
+    FACULTIES,
+    FACULTY_NAME,
+    HSTU_DEPARTMENTS,
+    LEVELS,
+    TERMS,
+)
 from apps.users.services import email_reset_enabled
 
 CREDIT_ENUM_MAP = {
@@ -13,20 +23,6 @@ CREDIT_ENUM_MAP = {
     '2.00': 'CREDIT_2_00',
     '3.00': 'CREDIT_3_00',
 }
-
-FACULTIES = [
-    'COMPUTER_SCIENCE_AND_ENGINEERING',
-    'ENGINEERING',
-    'AGRICULTURE',
-    'BUSINESS_STUDIES',
-]
-
-DEPARTMENTS = [
-    'COMPUTER_SCIENCE_AND_ENGINEERING',
-    'INFORMATION_AND_COMMUNICATION_TECHNOLOGY',
-    'ELECTRICAL_AND_ELECTRONIC_ENGINEERING',
-    'AGRICULTURE_CHEMISTRY',
-]
 
 class CreditsConfigView(APIView):
     permission_classes = [AllowAny]
@@ -67,4 +63,8 @@ class AppConfigView(APIView):
             'download_url': DOWNLOAD_URL,
             'levels': LEVELS,
             'terms': TERMS,
+            'departments': [
+                {'code': d['code'], 'name': d['name'], 'short': d['short'], 'faculty': d['faculty']}
+                for d in HSTU_DEPARTMENTS
+            ],
         })

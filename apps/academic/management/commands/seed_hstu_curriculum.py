@@ -4,8 +4,13 @@ from django.db import connection, transaction
 from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
+from apps.academic.hstu_cse_syllabus import (
+    SYLLABUS_COURSES,
+    course_department,
+    course_faculty,
+)
 from apps.academic.models import Course, CourseInfo, Semester, StudentClassroom
-from apps.academic.services import main_classroom
+from apps.academic.services import level_has_active_semester, main_classroom
 from apps.users.constants import DEPARTMENT, FACULTY
 from apps.users.models import AdminProfile, StudentProfile, TeacherProfile, User
 
@@ -38,125 +43,21 @@ HSTU_CSE_TEACHERS = [
     ('hanif@hstu.ac.bd', 'Md. Abu', 'Hanif', 'Lecturer', 'EMP-CSE-024'),
 ]
 
+# Backward-compatible alias for older imports
 CURRICULUM_COURSES = [
-    ('CSE 101', 'Fundamentals of Computer and Computing', Course.Credits.CREDIT_2_00, 'First', 'I', None),
-    ('CSE 102', 'Fundamentals of Computer and Computing Sessional', Course.Credits.CREDIT_0_75, 'First', 'I', None),
-    ('CSE 103', 'Discrete Mathematics', Course.Credits.CREDIT_3_00, 'First', 'I', None),
-    ('MAT 101', 'Mathematics 1 (Calculus and Co-ordinate Geometry)', Course.Credits.CREDIT_3_00, 'First', 'I', 'MATHEMATICS'),
-    ('PHY 103', 'Physics (Electricity, Magnetism, Optics, Waves and Oscillations)', Course.Credits.CREDIT_3_00, 'First', 'I', 'PHYSICS'),
-    ('PHY 104', 'Physics (Electricity, Magnetism, Optics, Waves, and Oscillations) Sessional', Course.Credits.CREDIT_1_50, 'First', 'I', 'PHYSICS'),
-    ('AIE 105', 'Basic Mechanical Engineering', Course.Credits.CREDIT_3_00, 'First', 'I', 'AGRICULTURAL_AND_INDUSTRIAL_ENGINEERING'),
-    ('ENG 101', 'Communicative English', Course.Credits.CREDIT_2_00, 'First', 'I', 'ENGLISH'),
-    ('ENG 102', 'Communicative English Sessional', Course.Credits.CREDIT_0_75, 'First', 'I', 'ENGLISH'),
+    (code, title, credits, level, term, dept)
+    for code, title, credits, _hours, level, term, _opt, dept, _content in SYLLABUS_COURSES
+]
 
-    ('CSE 151', 'Structured Programming Language', Course.Credits.CREDIT_3_00, 'First', 'II', None),
-    ('CSE 152', 'Structured Programming Language Sessional', Course.Credits.CREDIT_1_50, 'First', 'II', None),
-    ('CSE 153', 'Digital Logic Design', Course.Credits.CREDIT_3_00, 'First', 'II', None),
-    ('CSE 154', 'Digital Logic Design Sessional', Course.Credits.CREDIT_1_50, 'First', 'II', None),
-    ('EEE 155', 'Introduction to Electrical Engineering', Course.Credits.CREDIT_3_00, 'First', 'II', 'ELECTRICAL_AND_ELECTRONIC_ENGINEERING'),
-    ('EEE 156', 'Introduction to Electrical Engineering Sessional', Course.Credits.CREDIT_0_75, 'First', 'II', 'ELECTRICAL_AND_ELECTRONIC_ENGINEERING'),
-    ('AIE 106', 'Engineering Drawing and Auto CAD Sessional', Course.Credits.CREDIT_1_50, 'First', 'II', 'AGRICULTURAL_AND_INDUSTRIAL_ENGINEERING'),
-    ('MAT 105', 'Mathematics II (Matrix, Ordinary and Partial Differential Equations, and Series Solutions)', Course.Credits.CREDIT_3_00, 'First', 'II', 'MATHEMATICS'),
-    ('SOC 103', 'Society and Technology', Course.Credits.CREDIT_2_00, 'First', 'II', 'SOCIOLOGY'),
-
-    ('CSE 201', 'Object Oriented Programming', Course.Credits.CREDIT_3_00, 'Second', 'I', None),
-    ('CSE 202', 'Object Oriented Programming (C++) Sessional', Course.Credits.CREDIT_1_50, 'Second', 'I', None),
-    ('CSE 203', 'Data Structures', Course.Credits.CREDIT_3_00, 'Second', 'I', None),
-    ('CSE 204', 'Data Structures Sessional', Course.Credits.CREDIT_1_50, 'Second', 'I', None),
-    ('CSE 205', 'Numerical Methods', Course.Credits.CREDIT_2_00, 'Second', 'I', None),
-    ('CSE 206', 'Numerical Methods Sessional', Course.Credits.CREDIT_0_75, 'Second', 'I', None),
-    ('EEE 209', 'Electronic Devices and Circuits', Course.Credits.CREDIT_3_00, 'Second', 'I', 'ELECTRICAL_AND_ELECTRONIC_ENGINEERING'),
-    ('EEE 210', 'Electronic Devices and Circuits Sessional', Course.Credits.CREDIT_0_75, 'Second', 'I', 'ELECTRICAL_AND_ELECTRONIC_ENGINEERING'),
-    ('MAT 201', 'Mathematics III (Vector, Complex Variable, Fourier Analysis and Laplace Transformation)', Course.Credits.CREDIT_3_00, 'Second', 'I', 'MATHEMATICS'),
-    ('STT 227', 'Statistics (Introduction to Statistics and Probability)', Course.Credits.CREDIT_3_00, 'Second', 'I', 'STATISTICS'),
-
-    ('CSE 254', 'Object Oriented Programming (Java) Sessional', Course.Credits.CREDIT_1_50, 'Second', 'II', None),
-    ('CSE 255', 'Algorithms Analysis and Design', Course.Credits.CREDIT_3_00, 'Second', 'II', None),
-    ('CSE 256', 'Algorithms Analysis and Design Sessional', Course.Credits.CREDIT_1_50, 'Second', 'II', None),
-    ('CSE 257', 'Theory of Computation and Concrete Mathematics', Course.Credits.CREDIT_3_00, 'Second', 'II', None),
-    ('CSE 258', 'Theory of Computation and Concrete Mathematics Sessional', Course.Credits.CREDIT_0_75, 'Second', 'II', None),
-    ('CSE 259', 'Computer Architecture and Organization', Course.Credits.CREDIT_3_00, 'Second', 'II', None),
-    ('ECE 259', 'Digital Electronics and Pulse Techniques', Course.Credits.CREDIT_3_00, 'Second', 'II', 'ELECTRONICS_AND_COMMUNICATION_ENGINEERING'),
-    ('ECE 260', 'Digital Electronics and Pulse Techniques Sessional', Course.Credits.CREDIT_0_75, 'Second', 'II', 'ELECTRONICS_AND_COMMUNICATION_ENGINEERING'),
-    ('ACT 205', 'Financial and Managerial Accounting', Course.Credits.CREDIT_2_00, 'Second', 'II', 'ACCOUNTING'),
-    ('CSE 252', 'Application Development Sessional', Course.Credits.CREDIT_1_50, 'Second', 'II', None),
-
-    ('CSE 303', 'Database', Course.Credits.CREDIT_3_00, 'Third', 'I', None),
-    ('CSE 304', 'Database Sessional', Course.Credits.CREDIT_1_50, 'Third', 'I', None),
-    ('CSE 305', 'Software Engineering', Course.Credits.CREDIT_3_00, 'Third', 'I', None),
-    ('CSE 307', 'Microprocessor and Interfacing', Course.Credits.CREDIT_3_00, 'Third', 'I', None),
-    ('CSE 308', 'Microprocessor and Interfacing Sessional', Course.Credits.CREDIT_1_50, 'Third', 'I', None),
-    ('ECE 311', 'Data Communication', Course.Credits.CREDIT_3_00, 'Third', 'I', 'ELECTRONICS_AND_COMMUNICATION_ENGINEERING'),
-    ('ECN 305', 'Economics', Course.Credits.CREDIT_2_00, 'Third', 'I', 'ECONOMICS'),
-    ('CSE 302', 'Software Development Sessional', Course.Credits.CREDIT_1_50, 'Third', 'I', None),
-
-    ('CSE 353', 'Operating System', Course.Credits.CREDIT_3_00, 'Third', 'II', None),
-    ('CSE 354', 'Operating System Sessional', Course.Credits.CREDIT_0_75, 'Third', 'II', None),
-    ('CSE 355', 'Web Engineering', Course.Credits.CREDIT_2_00, 'Third', 'II', None),
-    ('CSE 356', 'Web Engineering Sessional', Course.Credits.CREDIT_0_75, 'Third', 'II', None),
-    ('CSE 357', 'Computer Networks', Course.Credits.CREDIT_3_00, 'Third', 'II', None),
-    ('CSE 358', 'Computer Networks Sessional', Course.Credits.CREDIT_0_75, 'Third', 'II', None),
-    ('CSE 359', 'Compiler Design', Course.Credits.CREDIT_3_00, 'Third', 'II', None),
-    ('CSE 360', 'Compiler Design Sessional', Course.Credits.CREDIT_0_75, 'Third', 'II', None),
-    ('CSE 361', 'Mathematical Analysis for Computer Science', Course.Credits.CREDIT_3_00, 'Third', 'II', None),
-    ('CSE 352', 'Web and Mobile Application Development Sessional', Course.Credits.CREDIT_1_50, 'Third', 'II', None),
-
-    ('CSE 403', 'Artificial Intelligence', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 404', 'Artificial Intelligence Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 405', 'Computer Graphics and Image Processing', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 406', 'Computer Graphics and Image Processing Sessional', Course.Credits.CREDIT_1_50, 'Fourth', 'I', None),
-    ('CSE 408', 'Technical Writing and Presentation Skill Development Sessional', Course.Credits.CREDIT_1_50, 'Fourth', 'I', None),
-    ('CSE 402', 'Project and Thesis Sessional', Course.Credits.CREDIT_1_50, 'Fourth', 'I', None),
-
-    ('CSE 409', 'Advanced Database Management System', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 410', 'Advanced Database Management System Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 411', 'Advanced Algorithm Design', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 412', 'Advanced Algorithm Design Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 413', 'Management Information System', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 414', 'Management Information System Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 415', 'Mobile and Wireless Communication', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 416', 'Mobile and Wireless Communication Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 417', 'Communication Engineering', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 418', 'Communication Engineering Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-
-    ('CSE 419', 'System Analysis and Design', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 420', 'System Analysis and Design Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 421', 'Software Testing and Quality Assurance', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 422', 'Software Testing and Quality Assurance Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 423', 'Graph Theory', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 424', 'Graph Theory Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 425', 'Cryptography and Network Security', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 426', 'Cryptography and Network Security Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-    ('CSE 427', 'Simulation and Modelling', Course.Credits.CREDIT_3_00, 'Fourth', 'I', None),
-    ('CSE 428', 'Simulation and Modelling Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'I', None),
-
-    ('CSE 453', 'Multimedia System and Animation Techniques', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 454', 'Multimedia System and Animation Techniques Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 455', 'Computer Ethics and Cyber Law', Course.Credits.CREDIT_2_00, 'Fourth', 'II', None),
-    ('MGT 405', 'Industrial Management', Course.Credits.CREDIT_3_00, 'Fourth', 'II', 'MANAGEMENT'),
-    ('CSE 452', 'Project and Thesis Sessional', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-
-    ('CSE 459', 'Data Mining and Warehousing', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 460', 'Data Mining and Warehousing Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 461', 'Cloud Computing', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 462', 'Cloud Computing Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 463', 'VLSI Design', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 464', 'VLSI Design Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 465', 'Digital System Design', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 466', 'Digital System Design Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 467', 'Parallel and Distributed System', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 468', 'Parallel and Distributed System Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-
-    ('CSE 469', 'Machine Learning and Pattern Recognition', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 470', 'Machine Learning and Pattern Recognition Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 471', 'Natural Language Processing', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 472', 'Natural Language Processing Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 473', 'Human and Computer Interaction', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 474', 'Human and Computer Interaction Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 475', 'Robotics', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 476', 'Robotics Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
-    ('CSE 477', 'Bioinformatics', Course.Credits.CREDIT_3_00, 'Fourth', 'II', None),
-    ('CSE 478', 'Bioinformatics Sessional', Course.Credits.CREDIT_0_75, 'Fourth', 'II', None),
+ALL_SEMESTER_DEFAULTS = [
+    ('First', 'I', '2024-25'),
+    ('First', 'II', '2024-25'),
+    ('Second', 'I', '2025-26'),
+    ('Second', 'II', '2025-26'),
+    ('Third', 'I', '2022-23'),
+    ('Third', 'II', '2022-23'),
+    ('Fourth', 'I', '2021-22'),
+    ('Fourth', 'II', '2021-22'),
 ]
 
 FIRST_NAMES = [
@@ -198,12 +99,18 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true', help='Actually commit changes to the database.')
         parser.add_argument('--allow-remote', action='store_true', help='Acknowledge writing to non-SQLite database.')
+        parser.add_argument(
+            '--courses-and-semesters',
+            action='store_true',
+            help='Only update all 107 syllabus courses and ensure all 8 semesters have their curriculum courses assigned.',
+        )
         parser.add_argument('--students-per-batch', type=int, default=15, help='Number of dummy students per batch (default 15).')
         parser.add_argument('--password', type=str, default=DEFAULT_PASSWORD, help='Default password for seeded accounts.')
 
     def handle(self, *args, **options):
         is_apply = options['apply']
         allow_remote = options['allow_remote']
+        courses_and_semesters = options['courses_and_semesters']
         students_per_batch = options['students_per_batch']
         password = options['password']
 
@@ -218,14 +125,27 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(self.style.MIGRATE_HEADING('HSTU CSE Curriculum Seeding Plan:'))
-        self.stdout.write(f'  • Curriculum courses to seed: {len(CURRICULUM_COURSES)}')
-        self.stdout.write(f'  • HSTU CSE faculty members:   {len(HSTU_CSE_TEACHERS)}')
-        self.stdout.write(f'  • Semesters configured:       {len(SEMESTER_CONFIGS)}')
-        self.stdout.write(f'  • Dummy students per batch:   {students_per_batch} (Total {students_per_batch * len(SEMESTER_CONFIGS)})')
-        self.stdout.write(f'  • Pending approval users:     {len(PENDING_TEACHERS)} teachers, {len(PENDING_STUDENTS)} students')
+        self.stdout.write(f'  • Curriculum courses to seed: {len(SYLLABUS_COURSES)}')
+        if courses_and_semesters:
+            self.stdout.write(f'  • Semesters to sync (L1-L4, Term I & II): {len(ALL_SEMESTER_DEFAULTS)}')
+        else:
+            self.stdout.write(f'  • HSTU CSE faculty members:   {len(HSTU_CSE_TEACHERS)}')
+            self.stdout.write(f'  • Semesters configured:       {len(SEMESTER_CONFIGS)}')
+            self.stdout.write(f'  • Dummy students per batch:   {students_per_batch} (Total {students_per_batch * len(SEMESTER_CONFIGS)})')
+            self.stdout.write(f'  • Pending approval users:     {len(PENDING_TEACHERS)} teachers, {len(PENDING_STUDENTS)} students')
 
         if not is_apply:
             self.stdout.write(self.style.WARNING('\n[DRY RUN] No changes were written. Run with --apply to commit.'))
+            return
+
+        if courses_and_semesters:
+            with transaction.atomic():
+                courses_created, courses_updated = self._seed_courses()
+                semesters_created, semesters_synced, course_infos_created = self._sync_all_semester_courses()
+            self.stdout.write(self.style.SUCCESS('\n✓ Successfully updated HSTU CSE 2017 courses and semesters:'))
+            self.stdout.write(f'  - Courses: {courses_created} created, {courses_updated} updated with full syllabus')
+            self.stdout.write(f'  - Semesters: {semesters_created} created, {semesters_synced} total synced')
+            self.stdout.write(f'  - Course Assignments: {course_infos_created} new CourseInfo rows linked')
             return
 
         hashed_password = make_password(password)
@@ -250,23 +170,92 @@ class Command(BaseCommand):
     def _seed_courses(self):
         created_count = 0
         updated_count = 0
-        for code, title, credits_val, level, term, dept_override in CURRICULUM_COURSES:
-            dept = dept_override or DEPARTMENT
+        for code, title, credits_val, _hours, _level, _term, _opt, dept_override, content in SYLLABUS_COURSES:
             course, created = Course.objects.update_or_create(
                 code=code,
                 defaults={
                     'title': title,
+                    'content': content,
                     'credits': credits_val,
-                    'faculty': FACULTY,
-                    'department': dept,
+                    'faculty': course_faculty(dept_override),
+                    'department': course_department(dept_override),
                     'deleted': False,
-                }
+                },
             )
             if created:
                 created_count += 1
             else:
                 updated_count += 1
         return created_count, updated_count
+
+    def _sync_all_semester_courses(self):
+        today = timezone.localdate()
+        teachers = list(
+            TeacherProfile.objects.filter(
+                user__department=DEPARTMENT,
+                user__deleted=False,
+                user__is_verified=True,
+            ).order_by('employee_id', 'user__email')
+        )
+        semesters_created = 0
+        semesters_synced = 0
+        course_infos_created = 0
+
+        for level, term, default_session in ALL_SEMESTER_DEFAULTS:
+            candidates = list(
+                Semester.objects.filter(level=level, semester=term, deleted=False)
+                .order_by('-is_active', '-session')
+            )
+            # Prefer an active semester with a session, then any active semester, then one with a session
+            semester = next((s for s in candidates if s.is_active and s.session), None)
+            if semester is None:
+                semester = next((s for s in candidates if s.is_active), None)
+            if semester is None:
+                semester = next((s for s in candidates if s.session), None)
+            if semester is None and candidates:
+                semester = candidates[0]
+
+            if semester is None:
+                semester = Semester.objects.create(
+                    level=level,
+                    semester=term,
+                    session=default_session,
+                    is_active=not level_has_active_semester(level),
+                    start_date=today,
+                    deleted=False,
+                )
+                semesters_created += 1
+
+            room = main_classroom(semester)
+            semesters_synced += 1
+
+            semester_courses = [
+                c for c in SYLLABUS_COURSES
+                if c[4] == level and c[5] == term
+            ]
+            for idx, (code, *_rest) in enumerate(semester_courses):
+                course = Course.objects.get(code=code)
+                if CourseInfo.objects.filter(semester=semester, course=course, deleted=False).exists():
+                    continue
+                assigned_teacher = teachers[idx % len(teachers)] if teachers else None
+                earlier = CourseInfo.objects.filter(semester=semester, course=course, deleted=True).first()
+                if earlier is not None:
+                    earlier.classroom = room
+                    if earlier.teacher is None:
+                        earlier.teacher = assigned_teacher
+                    earlier.deleted = False
+                    earlier.save(update_fields=['classroom', 'teacher', 'deleted'])
+                else:
+                    CourseInfo.objects.create(
+                        course=course,
+                        semester=semester,
+                        classroom=room,
+                        teacher=assigned_teacher,
+                        deleted=False,
+                    )
+                course_infos_created += 1
+
+        return semesters_created, semesters_synced, course_infos_created
 
     def _seed_teachers(self, hashed_password):
         count = 0

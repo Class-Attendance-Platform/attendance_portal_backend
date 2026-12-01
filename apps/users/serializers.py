@@ -7,7 +7,14 @@ from django.db import transaction
 from django.db.models import Q
 from rest_framework import serializers
 
-from .constants import DEPARTMENT, EMAIL_MAX_LENGTH, FACULTY, LEVELS, TERMS
+from .constants import (
+    DEPARTMENT,
+    DEPARTMENT_BY_CODE,
+    EMAIL_MAX_LENGTH,
+    LEVELS,
+    TERMS,
+    faculty_for_department,
+)
 from .models import DeviceBinding, StudentProfile, TeacherProfile
 from .services import iso
 
@@ -34,6 +41,8 @@ def user_data(user) -> dict:
         'last_name': user.last_name,
         'email': user.email,
         'role': user.role,
+        'faculty': user.faculty,
+        'department': user.department,
         'is_verified': user.is_verified,
         'date_joined': iso(user.date_joined),
         'student_profile': student_profile,
@@ -160,6 +169,7 @@ class NewAccountSerializer(serializers.Serializer):
     current_level = serializers.ChoiceField(choices=LEVELS, required=False, error_messages=LEVEL_ERRORS)
     current_semester = serializers.ChoiceField(choices=TERMS, required=False, error_messages=TERM_ERRORS)
     employee_id = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    department = serializers.CharField(max_length=100, required=False, allow_blank=True, default=DEPARTMENT)
 
     def __init__(self, *args, verified=None, **kwargs):
         self.verified = verified
@@ -175,6 +185,14 @@ class NewAccountSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         return value.strip().lower()
+
+    def validate_department(self, value):
+        code = (value or '').strip().upper()
+        if not code:
+            return DEPARTMENT
+        if code not in DEPARTMENT_BY_CODE:
+            raise serializers.ValidationError('Choose a valid HSTU department.')
+        return code
 
     def validate(self, attrs):
         errors = {}
@@ -216,6 +234,7 @@ class NewAccountSerializer(serializers.Serializer):
         role = validated_data['role']
         is_verified = True if self.verified is None else bool(self.verified)
 
+        department = validated_data.get('department') or DEPARTMENT
         with transaction.atomic():
             user = User(
                 username=email,
@@ -223,8 +242,8 @@ class NewAccountSerializer(serializers.Serializer):
                 first_name=validated_data['first_name'].strip(),
                 last_name=validated_data.get('last_name', '').strip(),
                 role=role,
-                faculty=FACULTY,
-                department=DEPARTMENT,
+                faculty=faculty_for_department(department),
+                department=department,
                 is_verified=is_verified,
             )
             user.set_password(validated_data['password'])

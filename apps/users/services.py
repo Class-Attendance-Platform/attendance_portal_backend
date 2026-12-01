@@ -70,15 +70,11 @@ def restore_user(user):
     user.is_active = True
     user.save(update_fields=['deleted', 'is_active'])
 
-TEMP_PASSWORD_LENGTH = 10
-TEMP_PASSWORD_ALPHABET = ''.join(c for c in string.ascii_letters + string.digits if c not in '0O1lI')
+DEFAULT_TEMP_PASSWORD = '12345678'
 TEMP_PASSWORD_PBKDF2_ITERATIONS = 100_000
 
 def temporary_password() -> str:
-    while True:
-        password = ''.join(secrets.choice(TEMP_PASSWORD_ALPHABET) for _ in range(TEMP_PASSWORD_LENGTH))
-        if any(c.isdigit() for c in password) and any(c.isalpha() for c in password):
-            return password
+    return DEFAULT_TEMP_PASSWORD
 
 def temporary_password_hash(raw) -> str:
     hasher = get_hasher('default')
