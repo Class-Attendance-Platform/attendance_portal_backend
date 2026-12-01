@@ -1,13 +1,24 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from apps.academic.models import Classroom, Semester, StudentClassroom
+from apps.academic.models import Classroom, CourseInfo, Semester, StudentClassroom
 from apps.attendance.models import AttendanceLog, AttendanceSession
 from apps.users.models import StudentProfile
+from apps.users.permissions import can_manage_course, not_your_course_response
 
 MAIN_CLASSROOM = 'Main'
+
+def teacher_course(request, uuid):
+    ci = get_object_or_404(
+        CourseInfo.objects.select_related('course', 'teacher__user', 'semester', 'classroom'),
+        id=uuid, deleted=False, course__deleted=False, semester__deleted=False,
+    )
+    if not can_manage_course(request.user, ci):
+        return None, not_your_course_response()
+    return ci, None
 
 def main_classroom(semester, create=True):
     classrooms = semester.classrooms.filter(deleted=False)

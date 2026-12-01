@@ -15,7 +15,7 @@ from .constants import (
     TERMS,
     faculty_for_department,
 )
-from .models import DeviceBinding, StudentProfile, TeacherProfile
+from .models import StudentProfile, TeacherProfile
 from .services import iso
 
 User = get_user_model()
@@ -334,8 +334,3 @@ class TeacherUpdateSerializer(_ProfileUpdateSerializer):
         if owner:
             raise serializers.ValidationError(taken(EMPLOYEE_ID_TAKEN, owner, for_admin=True))
         return value
-
-class DeviceBindingSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = DeviceBinding
-        fields = ["id", "mac_address", "bound_at", "is_active"]

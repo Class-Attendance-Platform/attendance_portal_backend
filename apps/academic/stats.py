@@ -10,6 +10,12 @@ from apps.attendance.models import AttendanceLog
 def round_percent(value):
     return None if value is None else math.floor(value * 10 + 1e-9) / 10
 
+def percent(attended, held):
+    return round_percent(attended * 100 / held) if held else None
+
+def below_min(attended, held) -> bool:
+    return held > 0 and attended * 100 < settings.ATTENDANCE_MIN_PERCENT * held
+
 @dataclass
 class StudentNumbers:
     membership: StudentClassroom
@@ -19,11 +25,11 @@ class StudentNumbers:
 
     @property
     def percent(self):
-        return round_percent(self.attended * 100 / self.held) if self.held else None
+        return percent(self.attended, self.held)
 
     @property
     def below_min(self) -> bool:
-        return self.held > 0 and self.attended * 100 < settings.ATTENDANCE_MIN_PERCENT * self.held
+        return below_min(self.attended, self.held)
 
 @dataclass
 class CourseNumbers:

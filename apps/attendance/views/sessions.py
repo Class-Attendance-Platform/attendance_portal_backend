@@ -22,31 +22,21 @@ from apps.attendance.serializers import (
 from apps.attendance.services import (
     ALREADY_CHECKED_IN, CLOSED, DEVICE_USED, MAX_SESSION_SECONDS,
     can_join_live, cancel_session, enrolled_memberships, finalize_expired_sessions,
-    finalize_session, live_sessions, record_check_in, session_ends_at, session_is_live,
-    session_payload, session_time_left,
+    finalize_session, live_sessions, record_check_in, semester_finished_response, session_payload,
 )
 from apps.users.models import StudentProfile
 from apps.users.permissions import IsAdminOrTeacher, IsStudent, can_manage_course, not_your_course_response
 from apps.users.throttles import CheckInThrottle
 from config.errors import error_response, validation_error_response
 
-QR_MODES = (AttendanceSession.Mode.QR_ONLINE, AttendanceSession.Mode.QR_OFFLINE)
 CODE_PATTERN = re.compile(r'^[0-9]{6}$')
 
 def normalize_code(text) -> str:
     text = re.sub(r'[\s-]', '', text)
     return ''.join(str(unicodedata.decimal(ch)) if ch.isdecimal() else ch for ch in text)
 
-def busy_response():
-    return error_response('Too many requests at once. Please try again.', status=503, code='busy')
-
 def session_ended_response(message='This session has ended.'):
     return error_response(message, status=410, code='session_ended')
-
-def semester_finished_response():
-    return error_response(
-        'This semester is finished. Use roll call to add or fix a class.', status=400, code='semester_finished',
-    )
 
 def cancelled_response():
     return error_response('This session was cancelled.', status=404, code='not_found')
@@ -84,7 +74,7 @@ class StartSessionView(APIView):
             if not Semester.objects.filter(pk=ci.semester_id, is_active=True).exists():
                 return semester_finished_response()
             for running in AttendanceSession.objects.filter(course_info=ci, is_active=True):
-                if session_is_live(running):
+                if running.is_live:
                     return error_response(
                         'A session is already running for this course.', status=409,
                         code='session_running', session_id=str(running.id),
@@ -97,7 +87,7 @@ class StartSessionView(APIView):
                 mode=data['mode'],
                 delivery=data['delivery'],
                 duration_seconds=duration,
-                qr_token=secrets.token_urlsafe(32) if data['mode'] in QR_MODES else None,
+                qr_token=secrets.token_urlsafe(32) if data['mode'] == AttendanceSession.Mode.QR_ONLINE else None,
             )
 
         return Response({'success': True, 'session': session_payload(session)}, status=201)
@@ -111,7 +101,7 @@ class SessionCodeView(APIView):
             return error
         if not session.qr_token:
             return error_response('This session has no check-in code.', status=400, code='no_code')
-        if not session_is_live(session):
+        if not session.is_live:
             if session.is_active:
                 finalize_session(session)
             return session_ended_response()
@@ -132,7 +122,7 @@ class SessionStatusView(APIView):
         if error:
             return error
 
-        if not session_is_live(session):
+        if not session.is_live:
             saved = finalize_session(session)
             if saved is None:
                 return cancelled_response()
@@ -180,8 +170,8 @@ class SessionStatusView(APIView):
             'session': {
                 'id': str(session.id),
                 'delivery': session.delivery,
-                'ends_at': session_ends_at(session).isoformat(),
-                'time_left': session_time_left(session),
+                'ends_at': session.ends_at.isoformat(),
+                'time_left': session.time_left,
                 'total': len(memberships),
                 'checked_in': checked_in,
                 'not_checked_in': not_checked_in,
@@ -204,7 +194,7 @@ class ExtendSessionView(APIView):
             locked = AttendanceSession.objects.select_for_update().filter(pk=session.pk).first()
             if locked is None:
                 return cancelled_response()
-            if not session_is_live(locked):
+            if not locked.is_live:
                 return session_ended_response()
             total = locked.duration_seconds + seconds
             if total > MAX_SESSION_SECONDS:
@@ -218,8 +208,8 @@ class ExtendSessionView(APIView):
 
         return Response({
             'success': True,
-            'ends_at': session_ends_at(locked).isoformat(),
-            'time_left': session_time_left(locked),
+            'ends_at': locked.ends_at.isoformat(),
+            'time_left': locked.time_left,
         })
 
 class LiveMarkView(APIView):
@@ -329,7 +319,7 @@ class CheckInView(APIView):
                 return session_ended_response()
             if not can_join_live(student, session):
                 return error_response('You are not in this course.', status=403, code='not_enrolled')
-            if not session_is_live(session):
+            if not session.is_live:
                 return session_ended_response()
             if not CODE_PATTERN.match(code) or not codes.code_matches(session.qr_token, code):
                 return code_invalid_response()
@@ -378,7 +368,7 @@ class CheckInView(APIView):
             course_info__classroom_id__in=classroom_ids,
             course_info__deleted=False, course_info__course__deleted=False, course_info__semester__deleted=False,
         ).select_related('course_info__course')
-        for session, _ in live_sessions(sessions):
+        for session in live_sessions(sessions):
             if codes.code_matches(session.qr_token, code) and can_join_live(student, session):
                 return session
         return None
@@ -389,8 +379,6 @@ class CheckInView(APIView):
             student=student, classroom__deleted=False,
             classroom__semester__is_active=True, classroom__semester__deleted=False,
         ).current().exists()
-
-StudentCheckInView = CheckInView
 
 def code_invalid_response():
     return error_response(

@@ -9,7 +9,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.faces import services as face_services
-from apps.faces.views import run_face_task
+from apps.faces.services import run_face_task
 from apps.users.serializers import (
     LoginSerializer, MeUpdateSerializer, NewAccountSerializer, PasswordChangeSerializer,
     PasswordForgotSerializer, PasswordResetSerializer, password_errors, user_data,

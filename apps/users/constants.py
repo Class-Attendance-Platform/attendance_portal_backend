@@ -62,8 +62,6 @@ HSTU_DEPARTMENTS = [
     {'code': 'LAW', 'name': 'Law', 'short': 'LAW', 'faculty_code': 'SOCIAL_SCIENCE_AND_HUMANITIES', 'faculty': 'Faculty of Social Science and Humanities'},
 ]
 
-FACULTIES = list(dict.fromkeys(d['faculty_code'] for d in HSTU_DEPARTMENTS))
-DEPARTMENTS = [d['code'] for d in HSTU_DEPARTMENTS]
 DEPARTMENT_BY_CODE = {d['code']: d for d in HSTU_DEPARTMENTS}
 
 

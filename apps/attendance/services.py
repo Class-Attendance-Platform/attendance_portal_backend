@@ -1,8 +1,6 @@
-import datetime as dt
 import hashlib
 import logging
 from collections import defaultdict
-from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -11,22 +9,23 @@ from .models import AttendanceChange, AttendanceSession, AttendanceLog
 from apps.academic.models import CourseInfo, StudentClassroom
 from apps.attendance import codes
 from apps.attendance.records import day_status
-from apps.users.models import StudentProfile
+from config.errors import error_response
 
 logger = logging.getLogger(__name__)
+
+def future_date_response():
+    return error_response('You cannot take attendance for a future date.', status=400, code='future_date')
+
+def semester_finished_response():
+    return error_response(
+        'This semester is finished. Use roll call to add or fix a class.', status=400, code='semester_finished',
+    )
 
 MAX_SESSION_SECONDS = 30 * 60
 
 SOURCE_FOR_MODE = {
-    AttendanceSession.Mode.FINGERPRINT: AttendanceLog.Source.HARDWARE,
     AttendanceSession.Mode.QR_ONLINE: AttendanceLog.Source.QR_ONLINE,
-    AttendanceSession.Mode.QR_OFFLINE: AttendanceLog.Source.QR_OFFLINE,
     AttendanceSession.Mode.FACE: AttendanceLog.Source.FACE,
-}
-DEFAULT_METHOD_FOR_MODE = {
-    AttendanceSession.Mode.FINGERPRINT: AttendanceLog.Method.FINGERPRINT,
-    AttendanceSession.Mode.QR_ONLINE: AttendanceLog.Method.QR,
-    AttendanceSession.Mode.QR_OFFLINE: AttendanceLog.Method.QR,
 }
 
 ADDED = 'added'
@@ -42,16 +41,11 @@ def enrolled_memberships(course_info, day):
 def can_join_live(student, session) -> bool:
     return enrolled_memberships(session.course_info, session.date).current().filter(student=student).exists()
 
-def local_datetime(timestamp):
-    if isinstance(timestamp, (int, float)):
-        return timezone.localtime(dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc))
-    return timezone.localtime(timestamp)
-
 def record_check_in(session: AttendanceSession, student, method: str, device_id: str = '', now=None) -> str:
     now = timezone.now() if now is None else now
     with transaction.atomic():
         locked_session = AttendanceSession.objects.select_for_update().filter(pk=session.pk).first()
-        if locked_session is None or not session_is_live(locked_session):
+        if locked_session is None or not locked_session.is_live:
             return CLOSED
 
         if device_id:
@@ -119,71 +113,22 @@ def finalize_session(session: AttendanceSession):
             AttendanceLog.objects.bulk_create(absent_logs, ignore_conflicts=True)
     return locked
 
-def commit_session_to_db(session: AttendanceSession, submissions: dict):
-    source = SOURCE_FOR_MODE.get(session.mode, AttendanceLog.Source.QR_ONLINE)
-    students_by_id = {s.student_id: s for s in StudentProfile.objects.all()}
-    now_time = timezone.localtime().time()
-
-    for s_id_str, data in submissions.items():
-        try:
-            s_id = int(s_id_str)
-        except (ValueError, TypeError):
-            continue
-        student = students_by_id.get(s_id)
-        if not student:
-            continue
-        sub_time = data.get('time')
-        if sub_time:
-            log_time = local_datetime(sub_time).time()
-        else:
-            log_time = now_time
-        AttendanceLog.objects.update_or_create(
-            session=session,
-            student=student,
-            defaults={
-                'course_info': session.course_info,
-                'date': session.date,
-                'time': log_time,
-                'status': AttendanceLog.Status.PRESENT,
-                'source': source,
-                'method': data.get('method', AttendanceLog.Method.QR),
-                'device_id': data.get('device_id', ''),
-            }
-        )
-    finalize_session(session)
-
-def session_has_ended(session: AttendanceSession, cache_data=None) -> bool:
-    if not session.is_active:
-        return True
-    return timezone.now() >= session.started_at + timedelta(seconds=session.duration_seconds)
-
-def session_is_live(session: AttendanceSession, cache_data=None) -> bool:
-    return session.is_active and not session_has_ended(session)
-
-def session_ends_at(session: AttendanceSession, cache_data=None):
-    return timezone.localtime(session.started_at + timedelta(seconds=session.duration_seconds))
-
-def session_time_left(session: AttendanceSession, cache_data=None) -> int:
-    if not session.is_active:
-        return 0
-    return max(0, int((session_ends_at(session) - timezone.now()).total_seconds()))
-
-def session_payload(session: AttendanceSession, cache_data=None) -> dict:
+def session_payload(session: AttendanceSession) -> dict:
     return {
         'id': str(session.id),
         'course_info_id': str(session.course_info_id),
         'delivery': session.delivery,
         'date': session.date.isoformat(),
         'started_at': timezone.localtime(session.started_at).isoformat(),
-        'ends_at': session_ends_at(session).isoformat(),
-        'time_left': session_time_left(session),
+        'ends_at': session.ends_at.isoformat(),
+        'time_left': session.time_left,
         'code_period': codes.PERIOD,
     }
 
 def finalize_ended_sessions(sessions):
     for session in sessions.filter(is_active=True):
         try:
-            if session_has_ended(session):
+            if not session.is_live:
                 finalize_session(session)
         except Exception:
             logger.exception('Could not finalize ended attendance session %s', session.id)
@@ -193,15 +138,11 @@ def finalize_expired_sessions(course_info):
 
 def live_sessions(sessions) -> list:
     finalize_ended_sessions(sessions)
-    result = []
-    for session in sessions.filter(is_active=True):
-        if session_is_live(session):
-            result.append((session, None))
-    return result
+    return [session for session in sessions.filter(is_active=True) if session.is_live]
 
 def live_session(course_info):
     found = live_sessions(AttendanceSession.objects.filter(course_info=course_info).select_related('course_info'))
-    return found[0] if found else (None, None)
+    return found[0] if found else None
 
 def cancel_session(session: AttendanceSession) -> str:
     with transaction.atomic():

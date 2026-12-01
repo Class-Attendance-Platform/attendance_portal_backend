@@ -31,7 +31,6 @@ class StudentProfile(models.Model):
     student_id = models.IntegerField(unique=True)
     current_level = models.CharField(max_length=20)
     current_semester = models.CharField(max_length=5)
-    hardware_finger_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
         return f'{self.user.get_full_name()} ({self.student_id})'
@@ -43,23 +42,6 @@ class TeacherProfile(models.Model):
 
     def __str__(self):
         return f'{self.user.get_full_name()}'
-
-class AdminProfile(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='admin_profile')
-
-    def __str__(self):
-        return f'{self.user.get_full_name()}'
-
-class DeviceBinding(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    student = models.OneToOneField(StudentProfile, on_delete=models.CASCADE, related_name='device_binding')
-    mac_address = models.CharField(max_length=17, unique=True)
-    bound_at = models.DateTimeField(auto_now_add=True)
-    is_active = models.BooleanField(default=True)
-
-    def __str__(self):
-        return f'{self.student} → {self.mac_address}'
 
 class ApprovalSetting(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

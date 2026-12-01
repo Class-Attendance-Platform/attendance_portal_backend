@@ -1,19 +1,16 @@
-import logging
 import uuid as uuid_lib
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.academic.models import CourseInfo
-from apps.academic.views.teacher import future_date_response
-from apps.attendance.views.sessions import semester_finished_response
+from apps.attendance.records import parse_day
+from apps.attendance.services import future_date_response, semester_finished_response
 from apps.faces import services
-from apps.faces.engines import FaceEngineUnavailable
 from apps.faces.models import StudentFace
-from apps.faces.services import FaceError
+from apps.faces.services import run_face_task
 from apps.users.models import StudentProfile
 from apps.users.permissions import (
     IsAdmin, IsAdminOrTeacher, IsStudent, can_manage_course, not_your_course_response,
@@ -21,19 +18,6 @@ from apps.users.permissions import (
 from apps.users.throttles import FaceRegisterThrottle
 from config.errors import error_response
 
-logger = logging.getLogger(__name__)
-
-def run_face_task(task):
-    try:
-        return task()
-    except FaceError as e:
-        return Response({'success': False, 'message': e.message}, status=e.status)
-    except FaceEngineUnavailable:
-        logger.exception('Face engine unavailable')
-        return Response({
-            'success': False,
-            'message': 'Face recognition is not set up on the server yet. Please tell your admin.',
-        }, status=503)
 
 def _course(request):
     try:
@@ -44,6 +28,7 @@ def _course(request):
         id=course_id, deleted=False, course__deleted=False, semester__deleted=False,
     ).first()
 
+
 def _course_error(request, ci):
     if ci is None:
         return error_response('Course not found.', status=404, code='not_found')
@@ -53,8 +38,10 @@ def _course_error(request, ci):
         return semester_finished_response()
     return None
 
+
 def _profile(request):
     return StudentProfile.objects.filter(user=request.user, user__deleted=False).first()
+
 
 class MyFaceView(APIView):
     permission_classes = [IsStudent]
@@ -65,34 +52,27 @@ class MyFaceView(APIView):
     def get(self, request):
         student = _profile(request)
         if not student:
-            return Response({'success': False, 'message': 'Student not found.'}, status=404)
+            return error_response('Student not found.', status=404, code='not_found')
         return Response({'success': True, **services.face_status(student)})
 
     def post(self, request):
         student = _profile(request)
         if not student:
-            return Response({'success': False, 'message': 'Student not found.'}, status=404)
+            return error_response('Student not found.', status=404, code='not_found')
 
         def register():
             uploads = services.parse_face_uploads(request.data, request.FILES)
             return Response({'success': True, **services.register_student_faces(student, uploads)}, status=201)
+
         return run_face_task(register)
 
     def delete(self, request):
         student = _profile(request)
         if not student:
-            return Response({'success': False, 'message': 'Student not found.'}, status=404)
+            return error_response('Student not found.', status=404, code='not_found')
         StudentFace.objects.filter(student=student).delete()
         return Response({'success': True, 'message': 'Your face data was deleted.'})
 
-class AdminFaceStatusView(APIView):
-    permission_classes = [IsAdmin]
-
-    def get(self, request):
-        registered = {}
-        for student_id, created in StudentFace.objects.order_by('created_at').values_list('student_id', 'created_at'):
-            registered.setdefault(str(student_id), created.isoformat())
-        return Response({'success': True, 'registered': registered})
 
 class AdminStudentFaceView(APIView):
     permission_classes = [IsAdmin]
@@ -111,6 +91,7 @@ class AdminStudentFaceView(APIView):
         deleted, _ = StudentFace.objects.filter(student=student).delete()
         return Response({'success': True, 'message': 'Face data reset.', 'deleted': deleted})
 
+
 class RecognizeClassView(APIView):
     permission_classes = [IsAdminOrTeacher]
 
@@ -121,10 +102,9 @@ class RecognizeClassView(APIView):
             return error
         photos = request.FILES.getlist('photos')
         if not photos:
-            return Response(
-                {'success': False, 'message': 'Send at least 1 class photo.'}, status=400
-            )
+            return error_response('Send at least 1 class photo.', status=400)
         return run_face_task(lambda: Response({'success': True, **services.recognize_class(ci, photos)}))
+
 
 class ConfirmFaceAttendanceView(APIView):
     permission_classes = [IsAdminOrTeacher]
@@ -136,19 +116,16 @@ class ConfirmFaceAttendanceView(APIView):
             return error
         present_ids = request.data.get('present_student_ids', [])
         if not isinstance(present_ids, list):
-            return Response({'success': False, 'message': 'present_student_ids must be a list.'}, status=400)
+            return error_response('present_student_ids must be a list.', status=400)
         marked_ids = request.data.get('teacher_marked_ids', [])
         if not isinstance(marked_ids, list):
-            return Response({'success': False, 'message': 'teacher_marked_ids must be a list.'}, status=400)
+            return error_response('teacher_marked_ids must be a list.', status=400)
         today = timezone.localdate()
         day = today
         if request.data.get('date'):
-            try:
-                day = parse_date(str(request.data['date']))
-            except ValueError:
-                day = None
+            day = parse_day(request.data['date'])
             if day is None:
-                return Response({'success': False, 'message': 'Use a YYYY-MM-DD date.'}, status=400)
+                return error_response('Use a YYYY-MM-DD date.', status=400)
             if day > today:
                 return future_date_response()
             if day != today:
@@ -168,4 +145,5 @@ class ConfirmFaceAttendanceView(APIView):
                 'total_present': session.logs.filter(status='PRESENT', student__user__deleted=False).count(),
                 'skipped': session.skipped,
             }, status=201)
+
         return run_face_task(save)

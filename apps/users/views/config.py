@@ -1,14 +1,12 @@
 from django.conf import settings
-from rest_framework.views import APIView
-from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.users.constants import (
     APP_NAME,
     DEPARTMENT_NAME,
-    DEPARTMENTS,
     DOWNLOAD_URL,
-    FACULTIES,
     FACULTY_NAME,
     HSTU_DEPARTMENTS,
     LEVELS,
@@ -16,35 +14,6 @@ from apps.users.constants import (
 )
 from apps.users.services import email_reset_enabled
 
-CREDIT_ENUM_MAP = {
-    '0.75': 'CREDIT_0_75',
-    '1.00': 'CREDIT_1_00',
-    '1.50': 'CREDIT_1_50',
-    '2.00': 'CREDIT_2_00',
-    '3.00': 'CREDIT_3_00',
-}
-
-class CreditsConfigView(APIView):
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        return Response({
-            'success': True,
-            'creditEnumMap': CREDIT_ENUM_MAP,
-            'revCreditMap': {v: k for k, v in CREDIT_ENUM_MAP.items()},
-        })
-
-class FacultiesConfigView(APIView):
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        return Response({'success': True, 'faculties': FACULTIES})
-
-class DepartmentsConfigView(APIView):
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        return Response({'success': True, 'departments': DEPARTMENTS})
 
 class AppConfigView(APIView):
     permission_classes = [AllowAny]

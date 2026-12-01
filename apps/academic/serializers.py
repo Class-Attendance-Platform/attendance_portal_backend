@@ -2,9 +2,8 @@ import re
 
 from rest_framework import serializers
 
-from .models import Semester, Course, Classroom, StudentClassroom, CourseInfo
+from .models import Course
 from apps.users.constants import LEVELS, TERMS
-from apps.users.models import StudentProfile
 
 def iso_date(day):
     return day.isoformat() if day else None
@@ -174,98 +173,3 @@ class CourseSerializer(serializers.ModelSerializer):
             hint = ' It is deleted: restore it instead.' if clash.deleted else ''
             raise serializers.ValidationError(f'A course with the code {clash.code} already exists.{hint}')
         return code
-
-class SemesterSerializer(serializers.ModelSerializer):
-    students = serializers.SerializerMethodField()
-    courses = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Semester
-        fields = ["id", "level", "semester", "session", "start_date", "end_date", "is_active", "students", "courses"]
-        read_only_fields = fields
-
-    def get_students(self, obj):
-        student_ids = (
-            StudentClassroom.objects.filter(classroom__semester=obj).current()
-            .values_list("student_id", flat=True).distinct()
-        )
-        return [str(sid) for sid in student_ids]
-
-    def get_courses(self, obj):
-        return [str(ci.id) for ci in obj.course_infos.filter(deleted=False)]
-
-class ClassroomSerializer(serializers.ModelSerializer):
-    semester_detail = SemesterSerializer(source='semester', read_only=True)
-    student_count = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Classroom
-        fields = ['id', 'name', 'semester', 'semester_detail', 'student_count']
-
-    def get_student_count(self, obj):
-        return obj.memberships.current().active_accounts().count()
-
-class StudentInClassroomSerializer(serializers.ModelSerializer):
-    user_id = serializers.UUIDField(source='user.id', read_only=True)
-    first_name = serializers.CharField(source='user.first_name', read_only=True)
-    last_name = serializers.CharField(source='user.last_name', read_only=True)
-    email = serializers.EmailField(source='user.email', read_only=True)
-    userName = serializers.SerializerMethodField()
-
-    class Meta:
-        model = StudentProfile
-        fields = ['id', 'user_id', 'first_name', 'last_name', 'email', 'student_id', 'current_level', 'current_semester', 'userName']
-
-    def get_userName(self, obj):
-        return obj.user.get_full_name() or obj.user.username
-
-class ClassroomStudentBulkSerializer(serializers.Serializer):
-    student_ids = serializers.ListField(
-        child=serializers.UUIDField(),
-        min_length=1
-    )
-
-class CourseInfoSerializer(serializers.ModelSerializer):
-    course_detail = CourseSerializer(source='course', read_only=True)
-    teacher_detail = serializers.SerializerMethodField()
-    semester_detail = SemesterSerializer(source='semester', read_only=True)
-    classroom_detail = ClassroomSerializer(source='classroom', read_only=True)
-
-    class Meta:
-        model = CourseInfo
-        fields = [
-            'id', 'course', 'teacher', 'semester', 'classroom',
-            'course_detail', 'teacher_detail', 'semester_detail', 'classroom_detail',
-        ]
-
-    def get_teacher_detail(self, obj):
-        if not obj.teacher:
-            return None
-        return {
-            'id': str(obj.teacher.id),
-            'user_id': str(obj.teacher.user.id),
-            'name': obj.teacher.user.get_full_name(),
-            'email': obj.teacher.user.email,
-        }
-
-    def to_representation(self, instance):
-        ret = super().to_representation(instance)
-        ret['course'] = CourseSerializer(instance.course).data if instance.course else None
-        if instance.teacher:
-            ret['teacher'] = {
-                'id': str(instance.teacher.id),
-                'userName': instance.teacher.user.get_full_name(),
-                'email': instance.teacher.user.email,
-            }
-        else:
-            ret['teacher'] = None
-        return ret
-
-class PromoteStudentsSerializer(serializers.Serializer):
-    new_level = serializers.CharField()
-    new_semester = serializers.CharField()
-    student_ids = serializers.ListField(
-        child=serializers.UUIDField(),
-        required=False,
-        help_text='If omitted, promotes ALL students in the classroom.'
-    )

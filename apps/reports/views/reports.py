@@ -2,7 +2,7 @@ from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
-from apps.academic.views.teacher import teacher_course
+from apps.academic.services import teacher_course
 from apps.attendance.records import parse_day
 from apps.attendance.services import finalize_expired_sessions
 from apps.reports.generators import export_csv, export_docx, export_pdf, export_xlsx

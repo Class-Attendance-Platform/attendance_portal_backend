@@ -1,5 +1,6 @@
 import base64
 import io
+import logging
 
 import cv2
 import numpy as np
@@ -12,8 +13,11 @@ from apps.academic.models import StudentClassroom
 from apps.academic.serializers import person_name
 from apps.attendance.models import AttendanceChange, AttendanceLog, AttendanceSession
 from apps.attendance.services import _change, _lock_course, enrolled_memberships
-from apps.faces.engines import get_engine
+from apps.faces.engines import FaceEngineUnavailable, get_engine
 from apps.faces.models import StudentFace
+from config.errors import error_response
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_SIDE = 3000
@@ -28,6 +32,18 @@ class FaceError(Exception):
         super().__init__(message)
         self.message = message
         self.status = status
+
+def run_face_task(task):
+    try:
+        return task()
+    except FaceError as e:
+        return error_response(e.message, status=e.status)
+    except FaceEngineUnavailable:
+        logger.exception('Face engine unavailable')
+        return error_response(
+            'Face recognition is not set up on the server yet. Please tell your admin.',
+            status=503,
+        )
 
 def read_image(upload, label='photo') -> np.ndarray:
     if upload.size > MAX_UPLOAD_BYTES:

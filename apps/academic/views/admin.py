@@ -13,15 +13,12 @@ from apps.users.permissions import IsAdmin
 from apps.users.models import StudentProfile, TeacherProfile
 from apps.academic import services
 from apps.academic.models import (
-    LEVEL_NUMBERS, Semester, Course, Classroom, StudentClassroom, CourseInfo, sort_semesters,
+    LEVEL_NUMBERS, Semester, Course, StudentClassroom, CourseInfo, sort_semesters,
 )
 from apps.academic.serializers import (
     CourseInfoTeacherSerializer, CourseSerializer, ProfileIdsSerializer, PromoteSerializer,
     SemesterCourseSerializer, SemesterCreateSerializer, SemesterUpdateSerializer,
     admin_course_info_row, person_name, roster_row, semester_course_row, semester_row,
-    ClassroomSerializer, ClassroomStudentBulkSerializer,
-    StudentInClassroomSerializer, CourseInfoSerializer,
-    PromoteStudentsSerializer,
 )
 from apps.academic.stats import course_numbers, semester_numbers
 from apps.attendance.models import AttendanceLog, AttendanceSession
@@ -491,125 +488,7 @@ class AdminOverviewView(APIView):
         ]
         return Response({'success': True, 'counts': counts, 'semesters': semesters, 'recent_sessions': recent})
 
-class ClassroomListCreateView(APIView):
-    permission_classes = [IsAdmin]
-
-    def get(self, request):
-        classrooms = Classroom.objects.filter(deleted=False).select_related('semester')
-        return Response({'success': True, 'classrooms': ClassroomSerializer(classrooms, many=True).data})
-
-    def post(self, request):
-        serializer = ClassroomSerializer(data=request.data)
-        if serializer.is_valid():
-            classroom = serializer.save()
-            return Response({'success': True, 'classroom': ClassroomSerializer(classroom).data}, status=201)
-        return validation_error_response(serializer.errors)
-
-class ClassroomDetailView(APIView):
-    permission_classes = [IsAdmin]
-
-    def put(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid, deleted=False)
-        serializer = ClassroomSerializer(classroom, data=request.data)
-        if serializer.is_valid():
-            semester = serializer.validated_data.get('semester', classroom.semester)
-            try:
-                with transaction.atomic():
-                    if semester.pk != classroom.semester_id and semester.is_active:
-                        services.check_one_semester(
-                            classroom.memberships.current().values_list('student_id', flat=True),
-                            exclude=[semester], moving=classroom,
-                        )
-                    serializer.save()
-            except services.AlreadyInSemester as clash:
-                return _already_in_semester(clash.memberships)
-            return Response({'success': True, 'classroom': serializer.data})
-        return validation_error_response(serializer.errors)
-
-    def delete(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid)
-        classroom.deleted = True
-        classroom.save()
-        return Response({'success': True, 'message': 'Classroom deleted.'})
-
-class ClassroomStudentsView(APIView):
-    permission_classes = [IsAdmin]
-
-    def get(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid, deleted=False)
-        memberships = classroom.memberships.current().select_related('student__user')
-        students = [m.student for m in memberships]
-        return Response({
-            'success': True,
-            'classroom': str(classroom.id),
-            'students': StudentInClassroomSerializer(students, many=True).data
-        })
-
-    def post(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid, deleted=False)
-        serializer = ClassroomStudentBulkSerializer(data=request.data)
-        if not serializer.is_valid():
-            return validation_error_response(serializer.errors)
-
-        student_ids = serializer.validated_data['student_ids']
-        students = {s.id: s for s in StudentProfile.objects.filter(id__in=student_ids, user__deleted=False)}
-        already = set(classroom.memberships.current().filter(student_id__in=students).values_list('student_id', flat=True))
-        try:
-            with transaction.atomic():
-                services.check_one_semester(list(students), exclude=[classroom.semester])
-                services.add_members(classroom, students.values(), services.join_date(classroom.semester))
-        except services.AlreadyInSemester as clash:
-            return _already_in_semester(clash.memberships)
-
-        return Response({
-            'success': True,
-            'added': [str(sid) for sid in student_ids if sid in students and sid not in already],
-            'already_in_classroom': [str(sid) for sid in student_ids if sid in already],
-            'not_found': [str(sid) for sid in student_ids if sid not in students],
-        })
-
-    def delete(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid, deleted=False)
-        serializer = ClassroomStudentBulkSerializer(data=request.data)
-        if not serializer.is_valid():
-            return validation_error_response(serializer.errors)
-
-        student_ids = serializer.validated_data['student_ids']
-        current = set(classroom.memberships.current().filter(student_id__in=student_ids).values_list('student_id', flat=True))
-        services.remove_members(classroom, current)
-        return Response({
-            'success': True,
-            'removed': [str(sid) for sid in student_ids if sid in current],
-            'not_found': [str(sid) for sid in student_ids if sid not in current],
-        })
-
-class ClassroomPromoteView(APIView):
-    permission_classes = [IsAdmin]
-
-    def post(self, request, uuid):
-        classroom = get_object_or_404(Classroom, id=uuid, deleted=False)
-        serializer = PromoteStudentsSerializer(data=request.data)
-        if not serializer.is_valid():
-            return validation_error_response(serializer.errors)
-
-        new_level = serializer.validated_data['new_level']
-        new_semester = serializer.validated_data['new_semester']
-        student_ids = serializer.validated_data.get('student_ids')
-
-        members = classroom.memberships.current().values_list('student_id', flat=True)
-        students = StudentProfile.objects.filter(id__in=members)
-        if student_ids:
-            students = students.filter(id__in=student_ids)
-
-        count = students.update(current_level=new_level, current_semester=new_semester)
-        return Response({
-            'success': True,
-            'promoted_count': count,
-            'new_level': new_level,
-            'new_semester': new_semester,
-        })
-
-class CourseInfoListCreateView(APIView):
+class CourseInfoListView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request):
@@ -630,16 +509,6 @@ class CourseInfoListCreateView(APIView):
             'success': True,
             'course_infos': [admin_course_info_row(ci, numbers[ci.id]) for ci in course_infos],
         })
-
-    def post(self, request):
-        serializer = CourseInfoSerializer(data=request.data)
-        if serializer.is_valid():
-            ci = serializer.save()
-            return Response(
-                {'success': True, 'course_info': CourseInfoSerializer(ci).data},
-                status=201
-            )
-        return validation_error_response(serializer.errors)
 
 class CourseInfoDetailView(APIView):
     permission_classes = [IsAdmin]

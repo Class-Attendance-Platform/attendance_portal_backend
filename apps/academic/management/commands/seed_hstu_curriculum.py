@@ -4,7 +4,7 @@ from django.db import connection, transaction
 from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
-from apps.academic.hstu_cse_syllabus import (
+from apps.academic.management.hstu_cse_syllabus import (
     SYLLABUS_COURSES,
     course_department,
     course_faculty,
@@ -12,7 +12,7 @@ from apps.academic.hstu_cse_syllabus import (
 from apps.academic.models import Course, CourseInfo, Semester, StudentClassroom
 from apps.academic.services import level_has_active_semester, main_classroom
 from apps.users.constants import DEPARTMENT, FACULTY
-from apps.users.models import AdminProfile, StudentProfile, TeacherProfile, User
+from apps.users.models import StudentProfile, TeacherProfile, User
 
 DEFAULT_PASSWORD = 'HstuCse@2026'
 
@@ -431,5 +431,4 @@ class Command(BaseCommand):
                 is_superuser=True,
                 is_verified=True,
             )
-        AdminProfile.objects.get_or_create(user=user)
         return user

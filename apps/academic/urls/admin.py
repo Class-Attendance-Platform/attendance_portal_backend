@@ -5,9 +5,7 @@ from apps.academic.views.admin import (
     SemesterFinishView, SemesterReopenView, SemesterRestoreView,
     SemesterStudentsView, SemesterStudentsRemoveView, SemesterCoursesView, SemesterPromoteView,
     CourseListCreateView, CourseDetailView, CourseRestoreView,
-    ClassroomListCreateView, ClassroomDetailView,
-    ClassroomStudentsView, ClassroomPromoteView,
-    CourseInfoListCreateView, CourseInfoDetailView,
+    CourseInfoListView, CourseInfoDetailView,
 )
 
 urlpatterns = [
@@ -28,11 +26,6 @@ urlpatterns = [
     path('courses/<uuid:uuid>/', CourseDetailView.as_view(), name='admin-course-detail'),
     path('courses/<uuid:uuid>/restore/', CourseRestoreView.as_view(), name='admin-course-restore'),
 
-    path('classrooms/', ClassroomListCreateView.as_view(), name='admin-classrooms'),
-    path('classrooms/<uuid:uuid>/', ClassroomDetailView.as_view(), name='admin-classroom-detail'),
-    path('classrooms/<uuid:uuid>/students/', ClassroomStudentsView.as_view(), name='admin-classroom-students'),
-    path('classrooms/<uuid:uuid>/promote/', ClassroomPromoteView.as_view(), name='admin-classroom-promote'),
-
-    path('course-info/', CourseInfoListCreateView.as_view(), name='admin-course-info'),
+    path('course-info/', CourseInfoListView.as_view(), name='admin-course-info'),
     path('course-info/<uuid:uuid>/', CourseInfoDetailView.as_view(), name='admin-course-info-detail'),
 ]

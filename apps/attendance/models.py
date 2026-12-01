@@ -7,10 +7,8 @@ from django.utils import timezone
 
 class AttendanceSession(models.Model):
     class Mode(models.TextChoices):
-        FINGERPRINT  = 'FINGERPRINT',  'Fingerprint'
-        QR_ONLINE    = 'QR_ONLINE',    'QR Online'
-        QR_OFFLINE   = 'QR_OFFLINE',   'QR Offline'
-        FACE         = 'FACE',         'Face'
+        QR_ONLINE = 'QR_ONLINE', 'QR Online'
+        FACE      = 'FACE',      'Face'
 
     class Delivery(models.TextChoices):
         IN_CLASS = 'IN_CLASS', 'In class'
@@ -53,21 +51,17 @@ class AttendanceLog(models.Model):
     class Status(models.TextChoices):
         PRESENT = 'PRESENT', 'Present'
         ABSENT  = 'ABSENT',  'Absent'
-        LATE    = 'LATE',    'Late'
 
     class Source(models.TextChoices):
-        HARDWARE    = 'HARDWARE',    'Hardware'
-        QR_ONLINE   = 'QR_ONLINE',   'QR Online'
-        QR_OFFLINE  = 'QR_OFFLINE',  'QR Offline'
-        MANUAL      = 'MANUAL',      'Manual'
-        FACE        = 'FACE',        'Face'
+        QR_ONLINE = 'QR_ONLINE', 'QR Online'
+        MANUAL    = 'MANUAL',    'Manual'
+        FACE      = 'FACE',      'Face'
 
     class Method(models.TextChoices):
-        QR          = 'QR',          'QR code'
-        CODE        = 'CODE',        'Typed code'
-        FACE        = 'FACE',        'Face'
-        TEACHER     = 'TEACHER',     'Teacher'
-        FINGERPRINT = 'FINGERPRINT', 'Fingerprint'
+        QR      = 'QR',      'QR code'
+        CODE    = 'CODE',    'Typed code'
+        FACE    = 'FACE',    'Face'
+        TEACHER = 'TEACHER', 'Teacher'
 
     id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session     = models.ForeignKey(

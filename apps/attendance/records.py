@@ -1,13 +1,13 @@
 from collections import defaultdict
 
 from django.conf import settings
-from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.academic.models import StudentClassroom
 from apps.academic.serializers import iso_date, person_name, semester_brief
-from apps.academic.stats import round_percent
+from apps.academic.stats import below_min, percent
 from apps.attendance.models import AttendanceLog
+from apps.users.services import iso
 
 PRESENT = AttendanceLog.Status.PRESENT
 ABSENT = AttendanceLog.Status.ABSENT
@@ -17,15 +17,6 @@ def parse_day(text):
         return parse_date(str(text).strip()) if len(str(text).strip()) <= 10 else None
     except ValueError:
         return None
-
-def iso_datetime(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-def percent(attended, held):
-    return round_percent(attended * 100 / held) if held else None
-
-def below_min(attended, held) -> bool:
-    return held > 0 and attended * 100 < settings.ATTENDANCE_MIN_PERCENT * held
 
 def classes_needed(attended, held, minimum=None):
     minimum = settings.ATTENDANCE_MIN_PERCENT if minimum is None else minimum
@@ -58,7 +49,7 @@ def log_details(log) -> dict:
     return {
         'method': shown_method(log),
         'changed_by': person_name(log.changed_by) if log.changed_by_id and log.changed_by else None,
-        'changed_at': iso_datetime(log.changed_at),
+        'changed_at': iso(log.changed_at),
     }
 
 def absent_reason(log):

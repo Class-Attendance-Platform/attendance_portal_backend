@@ -9,10 +9,10 @@ from django.utils import timezone
 from apps.academic.models import Course, CourseInfo, Semester, StudentClassroom
 from apps.academic.services import create_semester, main_classroom
 from apps.attendance.models import AttendanceLog, AttendanceSession
-from apps.attendance.services import commit_session_to_db, correct_attendance, enrolled_memberships, roll_call
+from apps.attendance.services import correct_attendance, enrolled_memberships, finalize_session, roll_call
 from apps.faces.services import save_face_attendance
 from apps.users.constants import DEPARTMENT, FACULTY
-from apps.users.models import AdminProfile, StudentProfile, TeacherProfile, User
+from apps.users.models import StudentProfile, TeacherProfile, User
 from apps.users.services import deactivate_user
 
 DEMO_PASSWORD = 'Demo-pass-2026'
@@ -127,8 +127,7 @@ class Command(BaseCommand):
         )
 
     def _seed(self, today):
-        admin = self._user(f'admin@{DOMAIN}', User.Role.ADMIN, 'Demo', 'Admin', is_staff=True, is_superuser=True)
-        AdminProfile.objects.get_or_create(user=admin)
+        self._user(f'admin@{DOMAIN}', User.Role.ADMIN, 'Demo', 'Admin', is_staff=True, is_superuser=True)
         teachers = [self._teacher(*row) for row in TEACHERS]
         self._teacher(*PENDING_TEACHER, verified=False)
 
@@ -249,19 +248,25 @@ class Command(BaseCommand):
         session = AttendanceSession.objects.create(
             course_info=ci, date=day, mode=AttendanceSession.Mode.QR_ONLINE,
             delivery=AttendanceSession.Delivery.ONLINE if online else AttendanceSession.Delivery.IN_CLASS,
-            is_active=False, duration_seconds=300, qr_token=secrets.token_urlsafe(24),
+            is_active=True, duration_seconds=300, qr_token=secrets.token_urlsafe(24),
         )
-        AttendanceSession.objects.filter(pk=session.pk).update(
-            started_at=starts, ended_at=starts + timedelta(minutes=5),
-        )
-        submissions = {
-            str(s.student_id): {
-                'method': methods[s.student_id],
-                'time': (starts + timedelta(seconds=rng.randint(15, 280))).timestamp(),
-            }
+        AttendanceSession.objects.filter(pk=session.pk).update(started_at=starts)
+        session.refresh_from_db(fields=['started_at'])
+        AttendanceLog.objects.bulk_create([
+            AttendanceLog(
+                session=session,
+                course_info=ci,
+                student=s,
+                date=day,
+                time=timezone.localtime(starts + timedelta(seconds=rng.randint(15, 280))).time(),
+                status=AttendanceLog.Status.PRESENT,
+                source=AttendanceLog.Source.QR_ONLINE,
+                method=methods[s.student_id],
+            )
             for s in present
-        }
-        commit_session_to_db(session, submissions)
+        ])
+        finalize_session(session)
+        AttendanceSession.objects.filter(pk=session.pk).update(ended_at=starts + timedelta(minutes=5))
 
     def _face_session(self, ci, day, starts, present):
         session = save_face_attendance(ci, [s.id for s in present], day)
