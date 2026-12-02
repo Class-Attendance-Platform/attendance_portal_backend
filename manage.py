@@ -12,6 +12,13 @@ def main():
             "available on your PYTHONPATH environment variable? Did you "
             "forget to activate a virtual environment?"
         ) from exc
+    if len(sys.argv) > 1 and sys.argv[1] == 'runserver' and not any(a.startswith('--settings') for a in sys.argv):
+        from django.conf import settings
+        from django.core.management.commands.runserver import Command as runserver
+
+        if settings.DEBUG:
+            runserver.default_addr = '0.0.0.0'
+            runserver.default_port = str(getattr(settings, 'PORT', 8000))
     execute_from_command_line(sys.argv)
 
 if __name__ == '__main__':

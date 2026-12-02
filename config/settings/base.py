@@ -1,5 +1,6 @@
 from datetime import timedelta
 from pathlib import Path
+import socket
 from decouple import Csv, config
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -117,7 +118,19 @@ CACHES = {
     }
 }
 
-WEB_URL = config('WEB_URL', default='https://attendanceportal.sakibkx.tech').rstrip('/')
+def _lan_host() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('8.8.8.8', 80))
+            return s.getsockname()[0]
+    except OSError:
+        return 'localhost'
+
+
+WEB_URL = config(
+    'WEB_URL',
+    default=f'http://{_lan_host()}:8081' if DEBUG else 'https://attendanceportal.sakibkx.tech',
+).rstrip('/')
 MIN_APP_VERSION = config('MIN_APP_VERSION', default='1.0.0')
 LATEST_APP_VERSION = config('LATEST_APP_VERSION', default='1.0.0')
 ATTENDANCE_MIN_PERCENT = max(0, min(100, config('ATTENDANCE_MIN_PERCENT', default=75, cast=int)))
