@@ -1,5 +1,6 @@
 import os
 
+os.environ['DEBUG'] = 'True'
 os.environ.setdefault('SECRET_KEY', 'test-only-secret-key-do-not-use-in-production-0123456789')
 for _name in ('DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST'):
     os.environ.setdefault(_name, 'unused')
