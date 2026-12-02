@@ -120,7 +120,7 @@ CACHES = {
 WEB_URL = config('WEB_URL', default='https://attendanceportal.sakibkx.tech').rstrip('/')
 MIN_APP_VERSION = config('MIN_APP_VERSION', default='1.0.0')
 LATEST_APP_VERSION = config('LATEST_APP_VERSION', default='1.0.0')
-ATTENDANCE_MIN_PERCENT = config('ATTENDANCE_MIN_PERCENT', default=75, cast=int)
+ATTENDANCE_MIN_PERCENT = max(0, min(100, config('ATTENDANCE_MIN_PERCENT', default=75, cast=int)))
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
