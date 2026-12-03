@@ -3,7 +3,7 @@ import re
 from rest_framework import serializers
 
 from .models import Course
-from apps.users.constants import LEVELS, TERMS
+from apps.users.constants import LEVELS, SEMESTERS
 
 def iso_date(day):
     return day.isoformat() if day else None
@@ -94,9 +94,9 @@ class SemesterCreateSerializer(serializers.Serializer):
         choices=LEVELS, error_messages={'invalid_choice': 'Level must be First, Second, Third or Fourth.'},
     )
     semester = serializers.ChoiceField(
-        choices=TERMS,
-        error_messages={'invalid_choice': 'Term must be I or II.', 'required': 'Term is required.',
-                        'null': 'Term is required.'},
+        choices=SEMESTERS,
+        error_messages={'invalid_choice': 'Semester must be I or II.', 'required': 'Semester is required.',
+                        'null': 'Semester is required.'},
     )
     session = serializers.CharField(max_length=20)
     start_date = serializers.DateField(required=False, allow_null=True)

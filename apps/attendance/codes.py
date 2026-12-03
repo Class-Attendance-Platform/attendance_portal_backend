@@ -5,7 +5,7 @@ import time
 
 from django.conf import settings
 
-PERIOD = 30
+PERIOD = 300
 DIGITS = 6
 
 def window(now=None) -> int:

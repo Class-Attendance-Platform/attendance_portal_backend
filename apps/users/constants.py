@@ -71,6 +71,6 @@ def faculty_for_department(code: str) -> str:
 
 
 LEVELS = ['First', 'Second', 'Third', 'Fourth']
-TERMS = ['I', 'II']
+SEMESTERS = ['I', 'II']
 
 EMAIL_MAX_LENGTH = 150

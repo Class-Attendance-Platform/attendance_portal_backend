@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 
 from apps.academic.services import add_members, join_date, main_classroom
-from apps.users.constants import DEPARTMENT, EMAIL_MAX_LENGTH, FACULTY, LEVELS, TERMS
+from apps.users.constants import DEPARTMENT, EMAIL_MAX_LENGTH, FACULTY, LEVELS, SEMESTERS
 from apps.users.models import StudentProfile, User
 from apps.users.serializers import CONTROL_CHARACTERS, deleted_hint
 from apps.users.services import temporary_password, temporary_password_hash
@@ -24,17 +24,18 @@ HEADER_ALIASES = {
     'first_name': 'first_name', 'last_name': 'last_name',
     'email': 'email', 'e_mail': 'email', 'email_address': 'email',
     'level': 'level', 'current_level': 'level',
-    'term': 'term', 'semester': 'term', 'current_semester': 'term',
+    'semester': 'semester', 'current_semester': 'semester', 'term': 'semester',
 }
-REQUIRED_COLUMNS = ['student_id', 'email', 'level', 'term']
+REQUIRED_COLUMNS = ['student_id', 'email', 'level', 'semester']
 
 LEVEL_WORDS = {}
 for _number, _level in enumerate(LEVELS, start=1):
     _ordinal = {1: '1st', 2: '2nd', 3: '3rd', 4: '4th'}[_number]
     for _word in (_level, str(_number), _ordinal, f'level {_number}', f'level{_number}', f'l{_number}'):
         LEVEL_WORDS[_word.lower()] = _level
-TERM_WORDS = {'i': 'I', '1': 'I', 'term i': 'I', 'term 1': 'I', 'ii': 'II', '2': 'II', 'term ii': 'II', 'term 2': 'II'}
-assert set(TERM_WORDS.values()) == set(TERMS)
+SEMESTER_WORDS = {'i': 'I', '1': 'I', 'semester i': 'I', 'semester 1': 'I', 'ii': 'II', '2': 'II', 'semester ii': 'II', 'semester 2': 'II',
+                  'term i': 'I', 'term 1': 'I', 'term ii': 'II', 'term 2': 'II'}
+assert set(SEMESTER_WORDS.values()) == set(SEMESTERS)
 
 class ImportFileError(Exception):
     def __init__(self, message):
@@ -120,7 +121,7 @@ def _columns(header):
     if missing:
         raise ImportFileError(
             f'The file is missing the column{"s" if len(missing) > 1 else ""} {", ".join(missing)}. '
-            'The first row must name the columns: student_id, name, email, level, term.'
+            'The first row must name the columns: student_id, name, email, level, semester.'
         )
     return columns
 
@@ -185,13 +186,13 @@ def plan_import(table):
             except DjangoValidationError:
                 errors.append('Email is not valid.')
 
-        level_text, term_text = value(cells, 'level'), value(cells, 'term')
+        level_text, semester_text = value(cells, 'level'), value(cells, 'semester')
         level = LEVEL_WORDS.get(level_text.lower())
-        term = TERM_WORDS.get(term_text.lower())
+        semester = SEMESTER_WORDS.get(semester_text.lower())
         if level is None:
             errors.append('Level must be First, Second, Third or Fourth.' if level_text else 'Level is missing.')
-        if term is None:
-            errors.append('Term must be I or II.' if term_text else 'Term is missing.')
+        if semester is None:
+            errors.append('Semester must be I or II.' if semester_text else 'Semester is missing.')
 
         rows.append({
             'row': number,
@@ -199,7 +200,7 @@ def plan_import(table):
             'name': name,
             'email': email,
             'level': level or level_text,
-            'term': term or term_text,
+            'semester': semester or semester_text,
             'status': 'error' if errors else 'create',
             'errors': errors,
             '_first_name': first_name,
@@ -263,7 +264,7 @@ def apply_import(to_create, semester=None):
                 password=temporary_password_hash(password),
             )
             profiles.append(StudentProfile.objects.create(
-                user=user, student_id=row['student_id'], current_level=row['level'], current_semester=row['term'],
+                user=user, student_id=row['student_id'], current_level=row['level'], current_semester=row['semester'],
             ))
             created.append({'student_id': row['student_id'], 'email': row['email'], 'temporary_password': password})
         if semester is not None:

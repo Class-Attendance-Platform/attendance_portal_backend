@@ -10,7 +10,7 @@ from apps.users.constants import (
     FACULTY_NAME,
     HSTU_DEPARTMENTS,
     LEVELS,
-    TERMS,
+    SEMESTERS,
 )
 from apps.users.services import email_reset_enabled
 
@@ -31,7 +31,7 @@ class AppConfigView(APIView):
             'latest_app_version': settings.LATEST_APP_VERSION,
             'download_url': DOWNLOAD_URL,
             'levels': LEVELS,
-            'terms': TERMS,
+            'semesters': SEMESTERS,
             'departments': [
                 {'code': d['code'], 'name': d['name'], 'short': d['short'], 'faculty': d['faculty']}
                 for d in HSTU_DEPARTMENTS

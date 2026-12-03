@@ -91,6 +91,13 @@ class RegisterView(PublicView):
                     return validation_error_response(again.errors)
                 return error_response('This account could not be created. Please try again.', 400)
 
+            if not is_approved(user):
+                return Response({
+                    'success': True,
+                    'status': 'pending',
+                    'message': 'Account created. An admin will approve it soon.',
+                }, status=status.HTTP_201_CREATED)
+
             update_last_login(None, user)
             return Response({
                 'success': True,

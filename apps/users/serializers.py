@@ -12,10 +12,10 @@ from .constants import (
     DEPARTMENT_BY_CODE,
     EMAIL_MAX_LENGTH,
     LEVELS,
-    TERMS,
+    SEMESTERS,
     faculty_for_department,
 )
-from .models import StudentProfile, TeacherProfile
+from .models import ApprovalSetting, StudentProfile, TeacherProfile
 from .services import iso
 
 User = get_user_model()
@@ -133,7 +133,7 @@ def taken(message, owner, for_admin) -> str:
     return f'{message} {deleted_hint(owner.role)}' if for_admin and owner.deleted else message
 
 LEVEL_ERRORS = {'invalid_choice': 'Level must be First, Second, Third or Fourth.'}
-TERM_ERRORS = {'invalid_choice': 'Term must be I or II.'}
+SEMESTER_ERRORS = {'invalid_choice': 'Semester must be I or II.'}
 
 EMAIL_TAKEN = 'An account with this email already exists.'
 STUDENT_ID_TAKEN = 'A student with this student ID already exists.'
@@ -167,7 +167,7 @@ class NewAccountSerializer(serializers.Serializer):
     )
     student_id = serializers.IntegerField(min_value=1, max_value=2147483647, required=False)
     current_level = serializers.ChoiceField(choices=LEVELS, required=False, error_messages=LEVEL_ERRORS)
-    current_semester = serializers.ChoiceField(choices=TERMS, required=False, error_messages=TERM_ERRORS)
+    current_semester = serializers.ChoiceField(choices=SEMESTERS, required=False, error_messages=SEMESTER_ERRORS)
     employee_id = serializers.CharField(max_length=50, required=False, allow_blank=True)
     department = serializers.CharField(max_length=100, required=False, allow_blank=True, default=DEPARTMENT)
 
@@ -199,7 +199,7 @@ class NewAccountSerializer(serializers.Serializer):
         role = attrs['role']
         for_admin = bool(self.verified)
         if role == User.Role.STUDENT:
-            for name, label in (('student_id', 'Student ID'), ('current_level', 'Level'), ('current_semester', 'Term')):
+            for name, label in (('student_id', 'Student ID'), ('current_level', 'Level'), ('current_semester', 'Semester')):
                 if attrs.get(name) in (None, ''):
                     errors[name] = [f'{label} is required for students.']
             owner = student_id_owner(attrs['student_id']) if attrs.get('student_id') else None
@@ -232,7 +232,11 @@ class NewAccountSerializer(serializers.Serializer):
     def create(self, validated_data):
         email = validated_data['email']
         role = validated_data['role']
-        is_verified = True if self.verified is None else bool(self.verified)
+        if self.verified is None:
+            auto = ApprovalSetting.get_settings()
+            is_verified = auto.auto_approve_teacher if role == User.Role.TEACHER else auto.auto_approve_student
+        else:
+            is_verified = bool(self.verified)
 
         department = validated_data.get('department') or DEPARTMENT
         with transaction.atomic():
@@ -315,7 +319,7 @@ class _ProfileUpdateSerializer(serializers.Serializer):
 class StudentUpdateSerializer(_ProfileUpdateSerializer):
     student_id = serializers.IntegerField(min_value=1, max_value=2147483647, required=False)
     current_level = serializers.ChoiceField(choices=LEVELS, required=False, error_messages=LEVEL_ERRORS)
-    current_semester = serializers.ChoiceField(choices=TERMS, required=False, error_messages=TERM_ERRORS)
+    current_semester = serializers.ChoiceField(choices=SEMESTERS, required=False, error_messages=SEMESTER_ERRORS)
 
     def validate_student_id(self, value):
         owner = student_id_owner(value, exclude_profile=self.instance)

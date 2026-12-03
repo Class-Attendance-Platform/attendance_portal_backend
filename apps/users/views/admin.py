@@ -94,7 +94,7 @@ class PendingUsersView(APIView):
         users = (
             User.objects.filter(is_verified=False, deleted=False, role__in=SIGN_UP_ROLES)
             .select_related('student_profile', 'teacher_profile')
-            .order_by('date_joined')
+            .order_by('-date_joined')
         )
         return Response({'success': True, 'users': [pending_user_row(u) for u in users]})
 
@@ -191,9 +191,9 @@ class AdminStudentListCreateView(APIView):
         level = (request.query_params.get('level') or '').strip()
         if level:
             profiles = profiles.filter(current_level__iexact=level)
-        term = (request.query_params.get('semester') or '').strip()
-        if term:
-            profiles = profiles.filter(current_semester__iexact=term)
+        semester_value = (request.query_params.get('semester') or '').strip()
+        if semester_value:
+            profiles = profiles.filter(current_semester__iexact=semester_value)
 
         profiles = list(profiles)
         semesters = _current_semesters([p.id for p in profiles]) if profiles else {}

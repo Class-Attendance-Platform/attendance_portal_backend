@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models import Q
 
 LEVEL_NUMBERS = {'First': 1, 'Second': 2, 'Third': 3, 'Fourth': 4}
-TERM_NUMBERS = {'I': 1, 'II': 2}
+SEMESTER_NUMBERS = {'I': 1, 'II': 2}
 
 class Semester(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -24,13 +24,13 @@ class Semester(models.Model):
     @property
     def label(self):
         level = LEVEL_NUMBERS.get(self.level, self.level)
-        parts = [f'Level {level}', f'Term {self.semester}']
+        parts = [f'Level {level}', f'Semester {self.semester}']
         if self.session:
             parts.append(self.session)
         return ' · '.join(parts)
 
     def sort_key(self):
-        return LEVEL_NUMBERS.get(self.level, 99), TERM_NUMBERS.get(self.semester, 99)
+        return LEVEL_NUMBERS.get(self.level, 99), SEMESTER_NUMBERS.get(self.semester, 99)
 
 def sort_semesters(semesters):
     ordered = sorted(semesters, key=lambda s: s.sort_key())

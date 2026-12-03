@@ -41,10 +41,10 @@ def level_has_active_semester(level, exclude=None) -> bool:
         others = others.exclude(id=exclude.id)
     return others.exists()
 
-def create_semester(level, term, session, start_date=None, end_date=None) -> Semester:
+def create_semester(level, semester_no, session, start_date=None, end_date=None) -> Semester:
     with transaction.atomic():
         semester = Semester.objects.create(
-            level=level, semester=term, session=session, start_date=start_date, end_date=end_date,
+            level=level, semester=semester_no, session=session, start_date=start_date, end_date=end_date,
         )
         main_classroom(semester)
     return semester
